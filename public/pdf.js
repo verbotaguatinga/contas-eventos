@@ -29,6 +29,15 @@
     return (c < 0 ? "-" : "") + "R$ " + String(ip).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + fp;
   }
   function dataBR(d) { var p = String(d || "").split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : ""; }
+  function parcela(d, i) {
+    if (d.rateio && d.rateio.length) {
+      var t = 0;
+      for (var k = 0; k < d.rateio.length; k++) if (d.rateio[k].categoria === i) t += d.rateio[k].valor;
+      return t;
+    }
+    return d.categoria === i ? d.valor : 0;
+  }
+
   function quando(iso) { return new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " às"); }
   var ST = { dentro: "Dentro do orçamento", proximo: "Próximo do limite", ultrapassado: "Ultrapassado", sem: "Sem orçamento" };
 
@@ -148,14 +157,19 @@
         if (o.anexos) ordenadas.forEach(function (d) { if (d.comp_tipo) { anexos.push(d); numAnexo[d.id] = anexos.length; } });
         secao("Despesas por categoria");
         if (!ordenadas.length) par("Nenhuma despesa lançada.", 9.5, MUTED);
+        var temDivisao = false;
         r.cats.forEach(function (c) {
-          var ds = ordenadas.filter(function (d) { return d.categoria === c.i; }); if (!ds.length) return;
+          var ds = ordenadas.filter(function (d) { return parcela(d, c.i) > 0; }); if (!ds.length) return;
           cabe(70); y += 14; tx(c.nome, M, y, 10, FB, INK); txR(brl(c.gasto), M + CW, y, 10, FB, INK); y += 6;
           tabela([{ t: "Data", w: 54 }, { t: "Fornecedor", w: 118 }, { t: "Descrição", w: 163 }, { t: "Documento", w: 98 }, { t: "Valor", w: CW - 433, a: "r" }], ds.map(function (d) {
             var docu = o.docs[d.doc] + (d.comp_tipo ? (numAnexo[d.id] ? " (Anexo " + numAnexo[d.id] + ")" : "") : " (comprovante pendente)");
-            return { c: [dataBR(d.data), d.fornecedor, d.item + (d.obs ? " — Obs.: " + d.obs : ""), docu, brl(d.valor)] };
+            var parte = d.rateio && d.rateio.length;
+            if (parte) temDivisao = true;
+            var desc = d.item + (d.obs ? " — Obs.: " + d.obs : "") + (parte ? " — parte da nota de " + brl(d.valor) : "");
+            return { c: [dataBR(d.data), d.fornecedor, desc, docu, brl(parcela(d, c.i))] };
           }));
         });
+        if (temDivisao) par("Notas divididas entre categorias aparecem em cada uma delas, com a parcela correspondente; o documento é o mesmo e o anexo, único.", 8, MUTED);
         if (ordenadas.length) { cabe(30); y += 8; ret(M, y, CW, 22, NAVY); tx("TOTAL DE DESPESAS", M + 10, y + 15, 9.5, FB, WHITE); txR(brl(r.gasto), M + CW - 10, y + 15, 11, FB, GOLD); y += 22; }
 
         // ----- entradas e saldo -----

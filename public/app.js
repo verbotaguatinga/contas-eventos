@@ -7,7 +7,7 @@
     modoLogin: "login",      // login | primeiro
     configurado: true,
     user: null, cats: [], ordem: [], pos: {}, docs: {}, eventos: [], fornecedores: [],
-    arquivo: null, leitura: null, lendo: false, cnpjLido: null,
+    arquivo: null, leitura: null, lendo: false, cnpjLido: null, rateio: null,
     tab: "relatorio", focoId: null, det: null,
     editId: null, evEditId: null, novoEvento: false, confirmar: null,
     usuarios: null, codigo: null, filtro: "", ocupado: false
@@ -45,6 +45,16 @@
   function ativo() { for (var i = 0; i < S.eventos.length; i++) if (S.eventos[i].status === "aberto") return S.eventos[i]; return null; }
   function evPorId(id) { for (var i = 0; i < S.eventos.length; i++) if (S.eventos[i].id === id) return S.eventos[i]; return null; }
   function soma(arr) { var t = 0; for (var i = 0; i < arr.length; i++) t += arr[i].valor; return t; }
+  // Valor de uma despesa dentro de uma categoria: a parcela, quando a nota é dividida.
+  function valorEm(d, i) {
+    if (d.rateio && d.rateio.length) {
+      var t = 0;
+      for (var k = 0; k < d.rateio.length; k++) if (d.rateio[k].categoria === i) t += d.rateio[k].valor;
+      return t;
+    }
+    return d.categoria === i ? d.valor : 0;
+  }
+  function dividida(d) { return Boolean(d.rateio && d.rateio.length); }
   function logoSrc(ev) { return ev.logo === "propria" && ev.tem_arte ? "/api/eventos/" + ev.id + "/arte?v=" + encodeURIComponent(ev.updated_at) : "/logos/" + (ev.logo === "avm" ? "avm" : "vv") + ".png"; }
 
   function api(metodo, caminho, corpo) {
@@ -63,7 +73,8 @@
   function resumo(det) {
     var ev = det.evento, ds = det.despesas, es = det.entradas;
     var cats = S.cats.map(function (nome, i) {
-      var gasto = soma(ds.filter(function (d) { return d.categoria === i; }));
+      var gasto = 0;
+      ds.forEach(function (d) { gasto += valorEm(d, i); });
       var orc = Number(ev.orcamento[i]) || 0, st = "sem", pct = 0;
       if (orc > 0) { pct = gasto / orc; st = gasto > orc ? "ultrapassado" : (pct >= 0.8 ? "proximo" : "dentro"); }
       return { i: i, nome: nome, gasto: gasto, orc: orc, pct: pct, st: st };
@@ -218,8 +229,9 @@
       '<label>Valor (R$)<input id="dValor" inputmode="decimal" placeholder="0,00" autocomplete="off" value="' + campoValor(v.valor) + '"></label></div>' +
       '<label>Fornecedor<input id="dForn" autocomplete="off" maxlength="160" value="' + esc(v.fornecedor) + '"></label>' +
       '<label>O que foi comprado<input id="dItem" autocomplete="off" maxlength="240" value="' + esc(v.item) + '"></label>' +
-      '<div class="grid2"><label>Categoria<select id="dCat"><option value="">Selecione</option>' + S.ordem.map(function (i) { return '<option value="' + i + '"' + (v.categoria === i ? " selected" : "") + '>' + esc(S.cats[i]) + '</option>'; }).join("") + '</select></label>' +
-      '<label>Tipo de documento<select id="dDoc">' + Object.keys(S.docs).map(function (k) { return '<option value="' + k + '"' + (v.doc === k ? " selected" : "") + '>' + esc(S.docs[k]) + '</option>'; }).join("") + '</select></label></div>' +
+      '<div id="dCatLinha"' + (S.rateio ? ' hidden' : '') + '><label>Categoria<select id="dCat"><option value="">Selecione</option>' + S.ordem.map(function (i) { return '<option value="' + i + '"' + (v.categoria === i ? " selected" : "") + '>' + esc(S.cats[i]) + '</option>'; }).join("") + '</select></label></div>' +
+      '<div id="dRateio">' + caixaRateio() + '</div>' +
+      '<label>Tipo de documento<select id="dDoc">' + Object.keys(S.docs).map(function (k) { return '<option value="' + k + '"' + (v.doc === k ? " selected" : "") + '>' + esc(S.docs[k]) + '</option>'; }).join("") + '</select></label>' +
       '<label>Observação (opcional)<textarea id="dObs" maxlength="500">' + esc(v.obs) + '</textarea></label>' +
       '<div class="err" id="dErr" hidden></div>' +
       '<div class="acoes"><button class="btn primary" type="submit" id="dEnviar">' + (d ? "Salvar alteração" : "Lançar despesa") + '</button>' +
@@ -239,6 +251,50 @@
       (L.rodape ? '<p class="hint">' + esc(L.rodape) + '</p>' : '') + '</div>';
   }
   function pintaLeitura() { var el = $("dLeitura"); if (el) el.innerHTML = caixaLeitura(); }
+
+  // ---------- divisão da nota entre categorias ----------
+  function linhasRateio() {
+    return S.rateio.map(function (l, n) {
+      return '<div class="grid2" data-rt="' + n + '" style="align-items:end">' +
+        '<label>Categoria<select class="rt-cat"><option value="">Selecione</option>' +
+        S.ordem.map(function (i) { return '<option value="' + i + '"' + (l.categoria === i ? " selected" : "") + '>' + esc(S.cats[i]) + '</option>'; }).join("") +
+        '</select></label>' +
+        '<label>Valor (R$)<input class="rt-val" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(l.valor || "") + '"></label>' +
+        (S.rateio.length > 2 ? '<div><button class="btn small" type="button" data-act="rtRemover" data-v="' + n + '">Remover esta linha</button></div>' : '') +
+        '</div>';
+    }).join("");
+  }
+  function caixaRateio() {
+    if (!S.rateio) return '<div><button class="btn small" type="button" data-act="rtLigar">Dividir entre categorias</button></div>';
+    return '<div class="card" style="background:var(--surface2);margin:0">' +
+      '<span class="lbl">Divisão da nota entre categorias</span>' +
+      '<p class="hint">A soma das linhas precisa dar exatamente o valor da nota.</p>' +
+      linhasRateio() +
+      '<div class="acoes"><button class="btn small" type="button" data-act="rtAdicionar">Adicionar categoria</button>' +
+      '<button class="btn small" type="button" data-act="rtDesligar">Cancelar a divisão</button></div>' +
+      '<p class="hint" id="rtDif"></p></div>';
+  }
+  function colheRateio() {
+    if (!S.rateio) return null;
+    var cats = document.querySelectorAll(".rt-cat"), vals = document.querySelectorAll(".rt-val"), out = [];
+    for (var i = 0; i < cats.length; i++) out.push({ categoria: cats[i].value === "" ? "" : Number(cats[i].value), valor: vals[i].value });
+    return out;
+  }
+  function pintaRateio() {
+    var el = $("dRateio"); if (el) el.innerHTML = caixaRateio();
+    atualizaDif();
+  }
+  function atualizaDif() {
+    var el = $("rtDif"); if (!el || !S.rateio) return;
+    var linhas = colheRateio(), somaL = 0, falta = false;
+    linhas.forEach(function (l) { var v = parseValor(l.valor); if (v > 0) somaL += v; else falta = true; });
+    var total = parseValor(($("dValor") || {}).value) || 0;
+    var dif = total - somaL;
+    if (!total) el.textContent = "Informe o valor da nota para conferir a divisão.";
+    else if (dif === 0 && !falta) el.textContent = "Divisão fecha com o valor da nota: " + brl(total) + ".";
+    else el.textContent = "Soma das linhas: " + brl(somaL) + ". Falta distribuir " + brl(dif) + " para fechar os " + brl(total) + ".";
+    el.style.color = (dif === 0 && !falta) ? "var(--ok)" : "var(--bad)";
+  }
 
   // Procura o fornecedor na memória e devolve a categoria já usada antes.
   function categoriaLembrada(nome, cnpj) {
@@ -277,6 +333,11 @@
       var cat = L.categoria;
       if (cat === null || cat === undefined) cat = categoriaLembrada(L.fornecedor, L.cnpj);
       if ($("dCat") && $("dCat").value === "" && cat !== null && cat !== undefined) { $("dCat").value = String(cat); preenchidos.push("dCat"); }
+      if (!S.rateio && L.rateio && L.rateio.length > 1) {
+        S.rateio = L.rateio.map(function (r) { return { categoria: r.categoria, valor: campoValor(r.valor) }; });
+        if ($("dCatLinha")) $("dCatLinha").hidden = true;
+        pintaRateio(); preenchidos.push("divisão");
+      }
       var origem = r.fonte === "ia" ? "leitura automática" : r.fonte === "regras+ia" ? "dados da nota e leitura automática" : "dados da nota";
       S.leitura = { valor: L.valor, aviso: r.aviso || "",
         rodape: preenchidos.length ? "Campos preenchidos pela " + origem + ": confira cada um antes de lançar."
@@ -293,16 +354,20 @@
   function vDespesas() {
     if (!S.det) return semEvento();
     var ev = S.det.evento, aberto = ev.status === "aberto", todas = S.det.despesas;
-    var ds = todas.filter(function (d) { return S.filtro === "" ? true : S.filtro === "pend" ? !d.comp_tipo : d.categoria === Number(S.filtro); });
-    var usadas = {}; todas.forEach(function (d) { usadas[d.categoria] = 1; });
+    var ds = todas.filter(function (d) { return S.filtro === "" ? true : S.filtro === "pend" ? !d.comp_tipo : valorEm(d, Number(S.filtro)) > 0; });
+    var usadas = {}; todas.forEach(function (d) { if (dividida(d)) d.rateio.forEach(function (r) { usadas[r.categoria] = 1; }); else usadas[d.categoria] = 1; });
     var h = '<div class="card"><h2>Despesas lançadas (' + ds.length + (ds.length !== todas.length ? " de " + todas.length : "") + ')</h2>';
     if (todas.length) h += '<div class="filtros"><select id="fFiltro" aria-label="Filtrar despesas"><option value="">Todas as categorias</option><option value="pend"' + (S.filtro === "pend" ? " selected" : "") + '>Comprovante pendente</option>' +
       S.ordem.map(function (i) { return usadas[i] ? '<option value="' + i + '"' + (S.filtro === String(i) ? " selected" : "") + '>' + esc(S.cats[i]) + '</option>' : ''; }).join("") + '</select></div>' +
-      '<p class="hint">Total exibido: <strong class="num">' + brl(soma(ds)) + '</strong></p>';
+      '<p class="hint">Total exibido: <strong class="num">' +
+      brl(/^\d+$/.test(S.filtro) ? ds.reduce(function (t, d) { return t + valorEm(d, Number(S.filtro)); }, 0) : soma(ds)) + '</strong>' +
+      (/^\d+$/.test(S.filtro) ? ' (parcelas das notas divididas)' : '') + '</p>';
     h += ds.length ? ds.map(function (d) {
       var c = S.confirmar === "del:" + d.id, u = d.hist.length ? d.hist[d.hist.length - 1] : null;
       return '<div class="item"><div class="row"><span class="what">' + esc(d.item) + '</span><span class="val num">' + brl(d.valor) + '</span></div>' +
-        '<div class="sub">' + esc(d.fornecedor) + ' · ' + dataBR(d.data) + ' · ' + esc(S.cats[d.categoria]) + '</div>' +
+        '<div class="sub">' + esc(d.fornecedor) + ' · ' + dataBR(d.data) + ' · ' +
+          (dividida(d) ? d.rateio.map(function (r) { return esc(S.cats[r.categoria]) + " " + brl(r.valor); }).join(" + ")
+            : esc(S.cats[d.categoria])) + '</div>' +
         '<div class="tags"><span class="chip sem">' + esc(S.docs[d.doc]) + '</span>' + (d.comp_tipo ? '<a class="chip dentro" href="/api/despesas/' + d.id + '/comprovante" target="_blank" rel="noopener">Ver comprovante</a>' : '<span class="chip proximo">Foto pendente</span>') + '</div>' +
         (d.obs ? '<div class="sub">Obs.: ' + esc(d.obs) + '</div>' : '') +
         '<div class="sub">Lançado por ' + esc(d.criado_por) + ' em ' + quando(d.criado_em) + (u ? ' · alterado por ' + esc(u.por) + ' em ' + quando(u.em) : '') + '</div>' +
@@ -339,7 +404,7 @@
       '<label>Nome do evento<input id="vNome" maxlength="160" autocomplete="off" value="' + esc(ev.nome) + '"></label>' +
       '<div class="grid2"><label>Data de início<input id="vInicio" type="date" value="' + esc(ev.inicio) + '"></label><label>Data de término (opcional)<input id="vFim" type="date" value="' + esc(ev.fim || "") + '"></label></div>' +
       '<label>Como o evento é custeado<select id="vCusteio"><option value="caixa"' + (ev.custeio !== "adiantado" ? " selected" : "") + '>Caixa da igreja (sem entradas e sem saldo)</option>' +
-      '<option value="adiantado"' + (ev.custeio === "adiantado" ? " selected" : "") + '>Verba adiantada pelos organizadores e inscrições</option></select></label>' +
+      '<option value="adiantado"' + (ev.custeio === "adiantado" ? " selected" : "") + '>Com entradas: verba adiantada ou inscrições</option></select></label>' +
       '<label>Logo no relatório<select id="vLogo"><option value="vv"' + (ev.logo === "vv" ? " selected" : "") + '>Verbo da Vida</option><option value="avm"' + (ev.logo === "avm" ? " selected" : "") + '>Avivamento e Milagres</option>' +
       (novo ? '' : '<option value="propria"' + (ev.logo === "propria" ? " selected" : "") + '>Arte própria do evento</option>') + '</select></label>' +
       (novo ? '<p class="hint">A arte própria e o orçamento podem ser definidos depois de criar o evento.</p>' :
@@ -429,9 +494,14 @@
     if (act !== "del" && act !== "delE" && act !== "fechar" && act !== "abrir" && act !== "reabrir" && act !== "ativar") S.confirmar = null;
     if (act === "recarregar") { iniciar(); return; }
     if (act === "modoLogin") { S.modoLogin = v; render(); return; }
-    if (act === "tab") { S.tab = v; if (v !== "lancar") S.editId = null; S.leitura = null; S.arquivo = null; S.lendo = false; S.cnpjLido = null; S.evEditId = null; S.novoEvento = false; render(); if (v === "acessos") carregarUsuarios(); window.scrollTo(0, 0); return; }
+    if (act === "tab") { S.tab = v; if (v !== "lancar") S.editId = null; S.leitura = null; S.arquivo = null; S.lendo = false; S.cnpjLido = null; S.rateio = null; S.evEditId = null; S.novoEvento = false; render(); if (v === "acessos") carregarUsuarios(); window.scrollTo(0, 0); return; }
     if (act === "sair") { api("POST", "auth/logout").then(function () { S.user = null; S.det = null; S.usuarios = null; S.codigo = null; S.tela = "login"; S.modoLogin = "login"; render(); }, function (e) { toast(e.message, true); }); return; }
-    if (act === "edit") { S.editId = v; S.tab = "lancar"; render(); window.scrollTo(0, 0); return; }
+    if (act === "edit") {
+      S.editId = v; S.tab = "lancar"; S.leitura = null; S.arquivo = null; S.cnpjLido = null; S.rateio = null;
+      var dd = S.det && S.det.despesas.filter(function (x) { return x.id === v; })[0];
+      if (dd && dd.rateio && dd.rateio.length) S.rateio = dd.rateio.map(function (r) { return { categoria: r.categoria, valor: campoValor(r.valor) }; });
+      render(); atualizaDif(); window.scrollTo(0, 0); return;
+    }
     if (act === "cancelEdit") { S.editId = null; S.tab = "despesas"; render(); return; }
     if (act === "del") { if (!doisToques("del:" + v) || S.ocupado) return; ocupar(b, "Excluindo…");
       api("DELETE", "despesas/" + v).then(function () { toast("Despesa excluída."); }, function (e) { toast(e.message, true); }).then(function () { S.ocupado = false; return carregar(true); }); return; }
@@ -460,6 +530,20 @@
       api("GET", "exportar").then(function (d) { baixar(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }), "prestacao_de_contas_dados_" + hoje() + ".json"); toast("Cópia dos dados baixada."); }, function (e) { toast(e.message, true); });
       return;
     }
+    if (act === "rtLigar") {
+      var atual = $("dCat") && $("dCat").value !== "" ? Number($("dCat").value) : "";
+      S.rateio = [{ categoria: atual, valor: "" }, { categoria: "", valor: "" }];
+      if ($("dCatLinha")) $("dCatLinha").hidden = true;
+      pintaRateio(); return;
+    }
+    if (act === "rtDesligar") {
+      var linhas = colheRateio() || [];
+      S.rateio = null;
+      if ($("dCatLinha")) { $("dCatLinha").hidden = false; if (linhas.length && linhas[0].categoria !== "") $("dCat").value = String(linhas[0].categoria); }
+      pintaRateio(); return;
+    }
+    if (act === "rtAdicionar") { S.rateio = colheRateio(); S.rateio.push({ categoria: "", valor: "" }); pintaRateio(); return; }
+    if (act === "rtRemover") { S.rateio = colheRateio(); S.rateio.splice(Number(v), 1); pintaRateio(); return; }
     if (act === "word") {
       if (S.ocupado || !S.det) return;
       var progW = $("pdfProg"); ocupar(b, "Gerando…");
@@ -484,6 +568,9 @@
     }
   });
 
+  document.addEventListener("input", function (ev) {
+    if (ev.target.classList && (ev.target.classList.contains("rt-val") || ev.target.id === "dValor")) atualizaDif();
+  });
   document.addEventListener("change", function (ev) {
     if (ev.target.id === "fFiltro") { S.filtro = ev.target.value; S.confirmar = null; render(); }
     if (ev.target.id === "dFoto") lerComprovante(ev.target.files[0]);
@@ -521,8 +608,24 @@
       if (!(valor > 0)) return mostraErro("dErr", "Informe o valor no formato 0,00.");
       if (!$("dForn").value.trim()) return mostraErro("dErr", "Informe o fornecedor.");
       if (!$("dItem").value.trim()) return mostraErro("dErr", "Informe o que foi comprado.");
+      var rt = null;
+      if (S.rateio) {
+        var linhas = colheRateio(), somaL = 0;
+        rt = [];
+        for (var k = 0; k < linhas.length; k++) {
+          var vv = parseValor(linhas[k].valor);
+          if (linhas[k].categoria === "") return mostraErro("dErr", "Selecione a categoria de cada linha da divisão.");
+          if (!(vv > 0)) return mostraErro("dErr", "Informe o valor de cada linha da divisão, no formato 0,00.");
+          somaL += vv; rt.push({ categoria: linhas[k].categoria, valor: vv });
+        }
+        if (rt.length < 2) return mostraErro("dErr", "A divisão precisa de pelo menos duas categorias.");
+        if (somaL !== valor) return mostraErro("dErr", "A soma da divisão (" + brl(somaL) + ") é diferente do valor da nota (" + brl(valor) + ").");
+        rt.sort(function (a, b) { return b.valor - a.valor; });
+        cat = String(rt[0].categoria);
+      }
       if (cat === "") return mostraErro("dErr", "Selecione a categoria.");
       var d = { data: $("dData").value, valor: valor, fornecedor: $("dForn").value, item: $("dItem").value, categoria: Number(cat), doc: $("dDoc").value, obs: $("dObs").value };
+      if (rt) d.rateio = rt;
       if (S.cnpjLido) d.cnpj = S.cnpjLido;
       ocupar(btn, arq && !S.arquivo ? "Preparando o comprovante…" : "Enviando…");
       (arq ? (S.arquivo ? Promise.resolve(S.arquivo) : prepararArquivo(arq, 1600, false)) : Promise.resolve(null)).then(function (c) {
@@ -530,7 +633,7 @@
         btn.textContent = "Enviando…";
         return editando ? api("PUT", "despesas/" + editando, d) : api("POST", "despesas", d);
       }).then(function () {
-        S.ocupado = false; S.editId = null; S.leitura = null; S.arquivo = null; S.cnpjLido = null;
+        S.ocupado = false; S.editId = null; S.leitura = null; S.arquivo = null; S.cnpjLido = null; S.rateio = null;
         toast(editando ? "Alteração salva." : "Despesa lançada" + (arq ? " com comprovante." : ". Comprovante pendente."));
         if (editando) S.tab = "despesas";
         return carregar(true).then(function () { window.scrollTo(0, 0); });

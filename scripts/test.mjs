@@ -108,6 +108,36 @@ assert.equal((await A("PUT", "eventos/" + cm.id, { nome: cm.nome, inicio: cm.ini
 assert.equal((await A("PUT", "eventos/" + cm.id, { nome: cm.nome, inicio: cm.inicio, fim: cm.fim, logo: "propria", orcamento: cm.orcamento })).s, 400);
 assert.equal((await A("PUT", "eventos/" + cm.id, { nome: cm.nome, inicio: cm.inicio, fim: cm.fim, logo: "vv", orcamento: { 0: 500000, 6: 150000 } })).s, 200);
 r = await A("GET", "eventos/" + cm.id); assert.deepEqual(r.d.evento.orcamento, { 0: 500000, 6: 150000 });
+// rateio da nota entre categorias
+assert.equal((await L("POST", "despesas", desp({ valor: 10000, rateio: [{ categoria: 0, valor: 6000 }, { categoria: 1, valor: 3000 }] }))).s, 400, "soma diferente do total");
+assert.equal((await L("POST", "despesas", desp({ valor: 10000, rateio: [{ categoria: 0, valor: 10000 }] }))).s, 400, "uma linha só");
+assert.equal((await L("POST", "despesas", desp({ valor: 10000, rateio: [{ categoria: 0, valor: 6000 }, { categoria: 0, valor: 4000 }] }))).s, 400, "categoria repetida");
+assert.equal((await L("POST", "despesas", desp({ valor: 10000, rateio: [{ categoria: 0, valor: 6000 }, { categoria: 99, valor: 4000 }] }))).s, 400, "categoria inexistente");
+assert.equal((await L("POST", "despesas", desp({ valor: 10000, rateio: [{ categoria: 0, valor: 6000 }, { categoria: 1, valor: 0 }] }))).s, 400, "linha sem valor");
+r = await L("POST", "despesas", desp({ fornecedor: "Mercado Misto", item: "Limpeza e lanche", categoria: 9, valor: 10000,
+  rateio: [{ categoria: 4, valor: 6000 }, { categoria: 1, valor: 4000 }] }));
+assert.equal(r.s, 201); const dr = r.d.id;
+r = await L("GET", "eventos/" + cm.id);
+const edr = r.d.despesas.find((x) => x.id === dr);
+assert.equal(edr.categoria, 4, "categoria principal é a de maior valor");
+assert.equal(edr.rateio.length, 2); assert.equal(edr.rateio[0].valor, 6000); assert.equal(edr.rateio[0].categoria, 4);
+// a memória guarda a categoria de maior valor
+r = await A("GET", "estado");
+assert.equal(r.d.fornecedores.find((f) => /MERCADO MISTO/.test(f.chave)).categoria, 4);
+// editar refaz a divisão
+assert.equal((await L("PUT", "despesas/" + dr, desp({ fornecedor: "Mercado Misto", item: "Limpeza e lanche", categoria: 9, valor: 10000,
+  rateio: [{ categoria: 4, valor: 5000 }, { categoria: 1, valor: 5000 }] }))).s, 200);
+r = await L("GET", "eventos/" + cm.id);
+assert.equal(r.d.despesas.find((x) => x.id === dr).rateio.length, 2);
+assert.equal(r.d.despesas.find((x) => x.id === dr).rateio[0].valor, 5000);
+assert.ok(r.d.despesas.find((x) => x.id === dr).hist.some((h) => h.antes.divisao), "a alteração da divisão fica no histórico");
+// remover a divisão volta a despesa para uma categoria só
+assert.equal((await L("PUT", "despesas/" + dr, desp({ fornecedor: "Mercado Misto", item: "Limpeza e lanche", categoria: 9, valor: 10000 }))).s, 200);
+r = await L("GET", "eventos/" + cm.id);
+assert.deepEqual(r.d.despesas.find((x) => x.id === dr).rateio, []);
+assert.equal(r.d.despesas.find((x) => x.id === dr).categoria, 9);
+assert.equal((await L("DELETE", "despesas/" + dr)).s, 200);
+
 // custeio do evento e memória de fornecedor
 r = await A("GET", "estado");
 assert.equal(cm.custeio, "adiantado"); assert.equal(avm.custeio, "adiantado");
@@ -135,7 +165,7 @@ assert.equal(r.s, 200); assert.equal(r.d.fonte, "indisponivel");
 assert.equal((await L("DELETE", "despesas/" + d1)).s, 200);
 assert.equal((await L("DELETE", "despesas/" + d1)).s, 409);
 assert.equal((await L("GET", "despesas/" + d1 + "/comprovante", null, true)).s, 404);
-r = await A("GET", "exportar"); assert.equal(r.d.despesas.length, 2); assert.equal(r.d.despesas.find((x) => x.id === d1).excluida_por, "Maria");
+r = await A("GET", "exportar"); assert.equal(r.d.despesas.length, 3, "a exportação mantém as excluídas"); assert.equal(r.d.despesas.find((x) => x.id === d1).excluida_por, "Maria");
 // fechamento bloqueia tudo
 assert.equal((await L("POST", "eventos/" + cm.id + "/fechar")).s, 403);
 assert.equal((await A("POST", "eventos/" + cm.id + "/fechar")).s, 200);

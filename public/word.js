@@ -24,6 +24,15 @@
     return (c < 0 ? "-" : "") + "R$ " + String(ip).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + fp;
   }
   function dataBR(d) { var p = String(d || "").split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : ""; }
+  function parcela(d, i) {
+    if (d.rateio && d.rateio.length) {
+      var t = 0;
+      for (var k = 0; k < d.rateio.length; k++) if (d.rateio[k].categoria === i) t += d.rateio[k].valor;
+      return t;
+    }
+    return d.categoria === i ? d.valor : 0;
+  }
+
   function quando(iso) {
     try { return new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " às"); }
     catch (e) { return String(iso || ""); }
@@ -174,13 +183,18 @@
           return pa - pb || (a.data < b.data ? -1 : a.data > b.data ? 1 : 0) || (a.criado_em < b.criado_em ? -1 : 1); });
         if (!ordenadas.length) filhos.push(p("Nenhuma despesa lançada.", { tam: 21, cor: MUTED }));
         var colsD = [{ t: "Data", w: 1250 }, { t: "Fornecedor", w: 2100 }, { t: "Descrição", w: 3289 }, { t: "Documento", w: 1600 }, { t: "Valor", w: 1400, a: "r" }];
+        var temDivisao = false;
         r.cats.forEach(function (c) {
-          var ds = ordenadas.filter(function (d) { return d.categoria === c.i; }); if (!ds.length) return;
+          var ds = ordenadas.filter(function (d) { return parcela(d, c.i) > 0; }); if (!ds.length) return;
           filhos.push(grade(colsD, ds.map(function (d) {
-            return { c: [dataBR(d.data), d.fornecedor, d.item + (d.obs ? " — Obs.: " + d.obs : ""), o.docs[d.doc] + (d.comp_tipo ? "" : " (pendente)"), brl(d.valor)] };
+            var parte = d.rateio && d.rateio.length;
+            if (parte) temDivisao = true;
+            var desc = d.item + (d.obs ? " — Obs.: " + d.obs : "") + (parte ? " — parte da nota de " + brl(d.valor) : "");
+            return { c: [dataBR(d.data), d.fornecedor, desc, o.docs[d.doc] + (d.comp_tipo ? "" : " (pendente)"), brl(parcela(d, c.i))] };
           }), { nome: c.nome, total: brl(c.gasto) }));
           filhos.push(p("", { depois: 100 }));
         });
+        if (temDivisao) filhos.push(p("Notas divididas entre categorias aparecem em cada uma delas, com a parcela correspondente; o documento é o mesmo e o comprovante, único.", { tam: 16, cor: MUTED }));
         if (ordenadas.length) filhos.push(tabela([new D.TableRow({ children: [
           celula("Total de despesas", { w: 7639, fundo: NAVY, cor: "FFFFFF", negrito: true, tam: 20, caixa: true }),
           celula(brl(r.gasto), { w: 2000, fundo: NAVY, cor: GOLD, negrito: true, tam: 22, align: D.AlignmentType.RIGHT })] })], semBordas()));
