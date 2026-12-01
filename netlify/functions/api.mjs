@@ -5,7 +5,8 @@ import { handle } from "../../lib/api.mjs";
 let pool;
 export default async (req) => {
   try {
-    pool ??= new pg.Pool({ connectionString: getConnectionString(), max: 3 });
+    // DATABASE_URL aponta para o banco próprio (Neon); sem ela, cai no banco da Netlify.
+    pool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL || getConnectionString(), max: 3 });
     return await handle(req, pool);
   } catch (e) {
     console.error(e);
