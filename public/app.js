@@ -55,7 +55,7 @@
     return d.categoria === i ? d.valor : 0;
   }
   function dividida(d) { return Boolean(d.rateio && d.rateio.length); }
-  function logoSrc(ev) { return ev.logo === "propria" && ev.tem_arte ? "/api/eventos/" + ev.id + "/arte?v=" + encodeURIComponent(ev.updated_at) : "/logos/" + (ev.logo === "avm" ? "avm" : "vv") + ".png"; }
+  function logoSrc(ev) { return ev.logo === "propria" && ev.tem_arte ? "/api/eventos/" + ev.id + "/arte?v=" + encodeURIComponent(ev.updated_at) : "/logos/" + (ev.logo === "avm" || ev.logo === "move" ? ev.logo : "vv") + ".png"; }
 
   function api(metodo, caminho, corpo) {
     var opt = { method: metodo, credentials: "same-origin", headers: {} };
@@ -408,7 +408,7 @@
       '<div class="grid2"><label>Data de início<input id="vInicio" type="date" value="' + esc(ev.inicio) + '"></label><label>Data de término (opcional)<input id="vFim" type="date" value="' + esc(ev.fim || "") + '"></label></div>' +
       '<label>Como o evento é custeado<select id="vCusteio"><option value="caixa"' + (ev.custeio !== "adiantado" ? " selected" : "") + '>Caixa da igreja (sem entradas e sem saldo)</option>' +
       '<option value="adiantado"' + (ev.custeio === "adiantado" ? " selected" : "") + '>Com entradas: verba adiantada ou inscrições</option></select></label>' +
-      '<label>Logo no relatório<select id="vLogo"><option value="vv"' + (ev.logo === "vv" ? " selected" : "") + '>Verbo da Vida</option><option value="avm"' + (ev.logo === "avm" ? " selected" : "") + '>Avivamento e Milagres</option>' +
+      '<label>Logo no relatório<select id="vLogo"><option value="vv"' + (ev.logo === "vv" ? " selected" : "") + '>Verbo da Vida</option><option value="avm"' + (ev.logo === "avm" ? " selected" : "") + '>Avivamento e Milagres</option><option value="move"' + (ev.logo === "move" ? " selected" : "") + '>Move</option>' +
       (novo ? '' : '<option value="propria"' + (ev.logo === "propria" ? " selected" : "") + '>Arte própria do evento</option>') + '</select></label>' +
       (novo ? '<p class="hint">A arte própria e o orçamento podem ser definidos depois de criar o evento.</p>' :
         '<label>Arte própria (imagem; usada quando a opção acima for “Arte própria do evento”)<input id="vArte" type="file" accept="image/*"></label>' +

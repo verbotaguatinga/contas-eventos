@@ -3,7 +3,7 @@
 import assert from "node:assert";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import pg from "pg";
-import { handle } from "../lib/api.mjs";
+import { handle, CATEGORIAS, ORDEM } from "../lib/api.mjs";
 
 const base = process.env.DATABASE_URL || "postgres://dev:dev@localhost/postgres";
 const nomeDb = "pc_teste_" + Date.now();
@@ -41,8 +41,11 @@ assert.equal((await A("POST", "auth/primeiro-acesso", { email: "ap@x.com", nome:
 r = await A("POST", "auth/primeiro-acesso", { email: "ap@x.com", nome: "Kaleb", codigo: "instalacao-teste-123", senha: "senha-bem-longa" });
 assert.equal(r.s, 200); assert.equal(r.d.papel, "aprovador");
 assert.equal((await X("GET", "auth/situacao")).d.configurado, true);
-r = await A("GET", "estado"); assert.equal(r.d.eventos.length, 5); assert.equal(r.d.categorias.length, 11);
-assert.equal(r.d.categorias[10], "Sala de Ministros"); assert.deepEqual(r.d.ordem, [0, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+r = await A("GET", "estado"); assert.equal(r.d.eventos.length, 5);
+assert.deepEqual(r.d.categorias, CATEGORIAS); assert.deepEqual(r.d.ordem, ORDEM);
+// a ordem de exibição tem que cobrir todas as categorias, uma única vez cada
+assert.deepEqual([...ORDEM].sort((x, y) => x - y), CATEGORIAS.map((_, i) => i), "ORDEM precisa listar cada categoria uma vez");
+assert.equal(CATEGORIAS[10], "Sala de Ministros");
 const [cm, avm] = r.d.eventos;
 assert.deepEqual(cm.orcamento, {}); assert.equal(avm.logo, "avm");
 
@@ -81,7 +84,7 @@ assert.equal((await A("POST", "eventos/" + cm.id + "/abrir")).s, 409);
 assert.equal((await L("POST", "despesas", desp({ fornecedor: " " }))).s, 400);
 assert.equal((await L("POST", "despesas", desp({ valor: 0 }))).s, 400);
 assert.equal((await L("POST", "despesas", desp({ valor: 10.5 }))).s, 400);
-assert.equal((await L("POST", "despesas", desp({ categoria: 11 }))).s, 400);
+assert.equal((await L("POST", "despesas", desp({ categoria: CATEGORIAS.length }))).s, 400);
 assert.equal((await L("POST", "despesas", desp({ data: "2027-02-30" }))).s, 400);
 assert.equal((await L("POST", "despesas", desp({ comprovante: { tipo: "image/jpeg", nome: "a.jpg", dados: Buffer.from("nao e jpg").toString("base64") } }))).s, 400);
 r = await L("POST", "despesas", desp({ comprovante: { tipo: "image/jpeg", nome: "nota.jpg", dados: jpg } })); assert.equal(r.s, 201); const d1 = r.d.id;

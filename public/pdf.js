@@ -107,6 +107,7 @@
         if (logo) {
           if (ev.logo === "propria") { var a = encaixa(logo, CW, 170); page.drawImage(logo, { x: M + (CW - a.w) / 2, y: H - y - a.h, width: a.w, height: a.h }); y += a.h + 12; }
           else if (ev.logo === "avm") { var b = encaixa(logo, 230, 78); ret(M, y, CW, b.h + 24, rgb(0.07, 0.055, 0.047)); page.drawImage(logo, { x: M + (CW - b.w) / 2, y: H - y - 12 - b.h, width: b.w, height: b.h }); y += b.h + 24 + 12; }
+          else if (ev.logo === "move") { var mv = encaixa(logo, 200, 80); page.drawImage(logo, { x: M + (CW - mv.w) / 2, y: H - y - mv.h, width: mv.w, height: mv.h }); y += mv.h + 14; }
           else { var c = encaixa(logo, 150, 78); page.drawImage(logo, { x: M + (CW - c.w) / 2, y: H - y - c.h, width: c.w, height: c.h }); y += c.h + 14; }
         }
         var nomeL = quebra(ev.nome, CW - 32, 15, FB), hb = 30 + nomeL.length * 18 + 20;

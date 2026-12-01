@@ -115,7 +115,7 @@
         // ---------- identidade ----------
         if (logo) {
           var tipo = logo.tipo === "image/jpeg" ? "jpg" : "png";
-          var dims = ev.logo === "avm" ? { width: 230, height: 122 } : ev.logo === "propria" ? { width: 420, height: 170 } : { width: 150, height: 96 };
+          var dims = ev.logo === "avm" ? { width: 230, height: 122 } : ev.logo === "move" ? { width: 165, height: 100 } : ev.logo === "propria" ? { width: 420, height: 170 } : { width: 150, height: 96 };
           var img = new D.Paragraph({ alignment: D.AlignmentType.CENTER, spacing: { after: 160 },
             children: [new D.ImageRun({ type: tipo, data: logo.buf, transformation: dims })] });
           if (ev.logo === "avm") {
