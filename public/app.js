@@ -385,12 +385,15 @@
         var c = S.confirmar === "delE:" + e.id;
         return '<div class="item"><div class="row"><span class="what">' + esc(e.tipo) + ' · ' + esc(e.origem) + '</span><span class="val num">' + brl(e.valor) + '</span></div>' +
           '<div class="sub">' + dataBR(e.data) + (e.finalidade ? ' · Finalidade: ' + esc(e.finalidade) : '') + '</div>' +
-          (aprovador() && ev.status === "aberto" ? '<div class="acts"><button class="btn small danger" data-act="delE" data-v="' + e.id + '">' + (c ? "Confirmar exclusão" : "Excluir") + '</button></div>' : '') + '</div>';
+          ((ev.status === "aberto" && (aprovador() || e.tipo === "Inscrição")) ? '<div class="acts"><button class="btn small danger" data-act="delE" data-v="' + e.id + '">' + (c ? "Confirmar exclusão" : "Excluir") + '</button></div>' : '') +
+          '<div class="sub">Registrada por ' + esc(e.criado_por) + '</div></div>';
       }).join("") : '<p class="hint">Nenhuma entrada registrada.</p>') + '</div>';
-    if (!aprovador()) return h + '<div class="card"><p class="hint">Somente o aprovador registra entradas.</p></div>';
     if (ev.status !== "aberto") return h;
-    return h + '<div class="card"><h2>Registrar entrada</h2><form id="fEnt" novalidate>' +
-      '<div class="grid2"><label>Tipo<select id="eTipo"><option>Adiantamento</option><option>Inscrição</option></select></label>' +
+    return h + '<div class="card"><h2>Registrar entrada</h2>' +
+      (aprovador() ? '' : '<p class="hint">Você registra as inscrições recebidas. O adiantamento de verba é registrado pelo aprovador.</p>') +
+      '<form id="fEnt" novalidate>' +
+      '<div class="grid2"><label>Tipo<select id="eTipo"' + (aprovador() ? '' : ' disabled') + '>' +
+      (aprovador() ? '<option>Adiantamento</option><option>Inscrição</option>' : '<option>Inscrição</option>') + '</select></label>' +
       '<label>Data<input id="eData" type="date" value="' + hoje() + '"></label></div>' +
       '<div class="grid2"><label>Origem<input id="eOrigem" autocomplete="off" maxlength="160" placeholder="Quem adiantou ou de onde veio"></label>' +
       '<label>Valor (R$)<input id="eValor" inputmode="decimal" autocomplete="off" placeholder="0,00"></label></div>' +
@@ -409,7 +412,7 @@
       (novo ? '' : '<option value="propria"' + (ev.logo === "propria" ? " selected" : "") + '>Arte própria do evento</option>') + '</select></label>' +
       (novo ? '<p class="hint">A arte própria e o orçamento podem ser definidos depois de criar o evento.</p>' :
         '<label>Arte própria (imagem; usada quando a opção acima for “Arte própria do evento”)<input id="vArte" type="file" accept="image/*"></label>' +
-        (ev.tem_arte ? '<p class="hint">Já existe uma arte enviada para este evento. Enviar outra substitui a atual.</p>' : '') +
+        '<p class="hint">' + (ev.tem_arte ? 'Já existe uma arte enviada para este evento. Enviar outra substitui a atual. ' : '') + 'Ao enviar uma arte, ela passa a ser usada no relatório automaticamente.</p>'  +
         '<h2>Orçamento por categoria</h2><p class="hint">Deixe em branco as categorias sem orçamento.</p>' +
         S.ordem.map(function (i) { return '<label>' + esc(S.cats[i]) + '<input id="o' + i + '" inputmode="decimal" autocomplete="off" placeholder="Sem orçamento" value="' + campoValor(ev.orcamento[i]) + '"></label>'; }).join("")) +
       '<div class="err" id="vErr" hidden></div>' +
@@ -648,7 +651,7 @@
       if (!$("eOrigem").value.trim()) return mostraErro("eErr", "Informe a origem da entrada.");
       if (!(ve > 0)) return mostraErro("eErr", "Informe o valor no formato 0,00.");
       ocupar(btn, "Enviando…");
-      api("POST", "entradas", { tipo: $("eTipo").value, data: $("eData").value, origem: $("eOrigem").value, finalidade: $("eFin").value, valor: ve })
+      api("POST", "entradas", { tipo: aprovador() ? $("eTipo").value : "Inscrição", data: $("eData").value, origem: $("eOrigem").value, finalidade: $("eFin").value, valor: ve })
         .then(function () { S.ocupado = false; toast("Entrada registrada."); return carregar(true); }, function (e) { liberar(btn); mostraErro("eErr", e.message); });
       return;
     }
@@ -674,6 +677,7 @@
       base.orcamento = orc;
       var arte = $("vArte").files[0];
       ocupar(btn, "Salvando…");
+      if (arte) base.logo = "propria";
       (arte ? prepararArquivo(arte, 1400, true) : Promise.resolve(null)).then(function (a) { if (a) base.arte = a; return api("PUT", "eventos/" + id, base); })
         .then(function () { S.ocupado = false; S.evEditId = null; toast("Evento atualizado."); return carregar(true); }, function (e) { liberar(btn); mostraErro("vErr", e.message); });
       return;

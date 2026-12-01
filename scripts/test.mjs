@@ -63,7 +63,8 @@ assert.equal((await X("POST", "auth/primeiro-acesso", { email: "la@x.com", codig
 // permissões de quem lança
 assert.equal((await L("GET", "usuarios")).s, 403);
 assert.equal((await L("POST", "eventos/" + cm.id + "/abrir")).s, 403);
-assert.equal((await L("POST", "entradas", { data: "2027-05-01", origem: "x", valor: 100 })).s, 403);
+assert.equal((await L("POST", "entradas", { data: "2027-05-01", tipo: "Adiantamento", origem: "x", valor: 100 })).s, 403, "quem lança não registra adiantamento");
+assert.equal((await L("GET", "usuarios")).s, 403);
 assert.equal((await L("GET", "exportar")).s, 403);
 assert.equal((await L("PUT", "eventos/" + cm.id, { nome: "x", inicio: "2027-05-13" })).s, 403);
 
@@ -101,6 +102,13 @@ assert.equal(e2.criado_por, "Maria");
 r = await A("POST", "entradas", { data: "2027-04-20", tipo: "Adiantamento", origem: "Organização", finalidade: "Verba geral", valor: 1000000 }); assert.equal(r.s, 201); const en1 = r.d.id;
 r = await A("POST", "entradas", { data: "2027-05-13", tipo: "Inscrição", origem: "Inscrições", valor: 40000 }); const en2 = r.d.id;
 assert.equal((await A("DELETE", "entradas/" + en2)).s, 200);
+// quem lança registra e exclui inscrições, mas não mexe em adiantamento
+r = await L("POST", "entradas", { data: "2027-05-14", tipo: "Inscrição", origem: "Inscrições do sábado", valor: 25000 });
+assert.equal(r.s, 201); const en3 = r.d.id;
+r = await L("GET", "eventos/" + cm.id);
+assert.equal(r.d.entradas.find((x) => x.id === en3).criado_por, "Maria");
+assert.equal((await L("DELETE", "entradas/" + en1)).s, 409, "quem lança não exclui adiantamento");
+assert.equal((await L("DELETE", "entradas/" + en3)).s, 200);
 r = await A("GET", "estado"); const cmA = r.d.eventos.find((e) => e.id === cm.id);
 assert.equal(cmA.gasto, 136074); assert.equal(cmA.entradas, 1000000); assert.equal(cmA.n_despesas, 2);
 // orçamento e dados do evento

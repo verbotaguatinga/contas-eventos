@@ -12,7 +12,7 @@ Lançamento de despesas com comprovante durante o evento, entradas (adiantamento
 
 ## Regras
 
-- Dois perfis: **aprovador** (abre e fecha eventos, define orçamento, registra entradas, gerencia acessos) e **quem lança** (lança despesas e vê o relatório).
+- Dois perfis: **aprovador** (abre e fecha eventos, define orçamento, registra qualquer entrada, gerencia acessos) e **quem lança** (lança despesas, registra entradas do tipo Inscrição e vê o relatório). Adiantamento de verba é exclusivo do aprovador.
 - Só um evento aberto por vez; os lançamentos entram no evento aberto. Evento fechado fica bloqueado, com registro de quem aprovou e quando.
 - Uma nota pode ser dividida entre categorias: o lançamento continua único, com um comprovante, e a soma das partes precisa bater com o total da nota. A categoria principal, usada pela memória de fornecedor, é a de maior valor.
 - Alterações de despesas ficam no histórico; exclusões são lógicas e aparecem na cópia dos dados.
